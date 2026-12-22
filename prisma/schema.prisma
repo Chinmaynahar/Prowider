@@ -1,0 +1,99 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model Service {
+  id        Int               @id
+  name      String
+  providers ProviderService[]
+  leads     Lead[]
+}
+
+model Provider {
+  id                 Int               @id
+  name               String
+  isActive           Boolean           @default(true)
+  monthlyQuota       Int               @default(10)
+  quotaUsed          Int               @default(0)
+  quotaMonth         String
+  subscriptionStatus String            @default("INACTIVE")
+  services           ProviderService[]
+  assignments        LeadAssignment[]
+  payments           Payment[]
+}
+
+model ProviderService {
+  providerId     Int
+  serviceId      Int
+  isMandatory    Boolean   @default(false)
+  lastAssignedAt DateTime?
+  provider       Provider  @relation(fields: [providerId], references: [id])
+  service        Service   @relation(fields: [serviceId], references: [id])
+
+  @@id([providerId, serviceId])
+}
+
+model Lead {
+  id            String           @id @default(cuid())
+  customerName  String
+  mobileNumber  String
+  city          String
+  serviceId     Int
+  description   String
+  status        String           @default("PENDING_ALLOCATION")
+  pendingReason String?
+  createdAt     DateTime         @default(now())
+  service       Service          @relation(fields: [serviceId], references: [id])
+  assignments   LeadAssignment[]
+
+  @@unique([mobileNumber, serviceId])
+}
+
+model LeadAssignment {
+  id           String           @id @default(cuid())
+  leadId       String
+  providerId   Int
+  assignedAt   DateTime         @default(now())
+  lead         Lead             @relation(fields: [leadId], references: [id])
+  provider     Provider         @relation(fields: [providerId], references: [id])
+  notification NotificationLog?
+
+  @@unique([leadId, providerId])
+}
+
+model NotificationLog {
+  id               String         @id @default(cuid())
+  leadAssignmentId String         @unique
+  status           String         @default("PENDING")
+  errorMessage     String?
+  retryCount       Int            @default(0)
+  updatedAt        DateTime       @updatedAt
+  assignment       LeadAssignment @relation(fields: [leadAssignmentId], references: [id])
+}
+
+model Payment {
+  id         String         @id @default(cuid())
+  providerId Int
+  amount     Int
+  status     String         @default("PENDING")
+  createdAt  DateTime       @default(now())
+  provider   Provider       @relation(fields: [providerId], references: [id])
+  events     PaymentEvent[]
+}
+
+model PaymentEvent {
+  id          String   @id @default(cuid())
+  eventId     String   @unique
+  paymentId   String
+  eventType   String
+  payload     Json
+  status      String   @default("PROCESSED")
+  processedAt DateTime @default(now())
+  payment     Payment  @relation(fields: [paymentId], references: [id])
+}
